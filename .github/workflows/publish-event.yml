@@ -1,7 +1,35 @@
-[33m╷[0m[0m
-[33m│[0m [0m[1m[33mWarning: [0m[0m[1mNo outputs found[0m
-[33m│[0m [0m
-[33m│[0m [0m[0mThe state file either has no outputs defined, or all the defined outputs are empty. Please define an output in your configuration with the `output` keyword and
-[33m│[0m [0mrun `terraform refresh` for it to become available. If you are using interpolation, please verify the interpolated value is not empty. You can use the
-[33m│[0m [0m`terraform console` command to assist.
-[33m╵[0m[0m
+# Save this at .github/workflows/publish-event.yml in bchojnicki/ai-infra-test.
+# Every push / PR / issue comment in the repo is relayed to the Pub/Sub
+# topic the agent plane subscribes to. No HMAC. No webhook receiver.
+# Just OIDC.
+name: Publish event to Pub/Sub
+
+on:
+  push:
+  pull_request:
+  issue_comment:
+  pull_request_review:
+  pull_request_review_comment:
+
+permissions:
+  id-token: write   # required for OIDC
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/731620971891/locations/global/workloadIdentityPools/ai-poc-github/providers/github-events
+          service_account: events-publisher@bench-devops.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Publish event
+        run: |
+          gcloud pubsub topics publish ai-poc-events \
+            --project=bench-devops \
+            --message="$(jq -c . < "$GITHUB_EVENT_PATH")" \
+            --attribute="event=${{ github.event_name }},repo=${{ github.repository }},actor=${{ github.actor }},sha=${{ github.sha }}"
