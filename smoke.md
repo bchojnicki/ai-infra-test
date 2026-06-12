@@ -1,1 +1,2 @@
 smoke test
+new test
